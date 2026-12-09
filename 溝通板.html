@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>溝通板</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body {
+    font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    background: radial-gradient(circle at 15% 0%, #fff7e6 0%, transparent 45%),
+                radial-gradient(circle at 90% 20%, #fdeef3 0%, transparent 40%),
+                linear-gradient(180deg, #fffbf3 0%, #f7f1e6 100%);
+    background-attachment: fixed;
+  }
+  .emoji { font-family: 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif; line-height: 1;
+           filter: drop-shadow(0 6px 8px rgba(0,0,0,.18)); }
+  .card { transition: transform .12s ease, box-shadow .2s ease; }
+  .card:active { transform: scale(.95); }
+  .soft { box-shadow: 0 1px 0 rgba(255,255,255,.8) inset, 0 12px 28px -10px rgba(60,40,20,.28), 0 2px 6px -2px rgba(60,40,20,.12); }
+  @keyframes pop { 0% { transform: scale(.6); opacity: 0;} 60% { transform: scale(1.08); opacity: 1;} 100% { transform: scale(1);} }
+  @keyframes breathe { 0%,100% { transform: scale(1);} 50% { transform: scale(1.06);} }
+  .pop { animation: pop .45s cubic-bezier(.2,.9,.3,1.2) both, breathe 1.6s ease-in-out .45s infinite; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(12px);} to { opacity: 1; transform: none;} }
+  .fadein > * { animation: fadein .35s ease both; }
+  .fadein > *:nth-child(2){animation-delay:.03s} .fadein > *:nth-child(3){animation-delay:.06s}
+  .fadein > *:nth-child(4){animation-delay:.09s} .fadein > *:nth-child(5){animation-delay:.12s}
+  .fadein > *:nth-child(n+6){animation-delay:.15s}
+  #log::-webkit-scrollbar { display: none; }
+</style>
+</head>
+<body class="h-screen h-[100dvh] flex flex-col overflow-hidden text-stone-800">
+
+<!-- 頂部：永遠存在的 是 / 不是 / 叫人 -->
+<header class="shrink-0 relative z-20 bg-white/70 backdrop-blur-xl border-b border-white/60 shadow-[0_8px_30px_-12px_rgba(0,0,0,.2)]">
+  <div class="max-w-6xl mx-auto p-3 sm:p-4 grid grid-cols-3 gap-3 sm:gap-4">
+    <button onclick="say({e:'👍',t:'是'},'from-emerald-400 to-green-600')" class="card soft rounded-[1.75rem] bg-gradient-to-br from-emerald-400 to-green-600 text-white py-2 sm:py-4 flex flex-col sm:flex-row items-center justify-center gap-0 sm:gap-4">
+      <span class="emoji text-5xl sm:text-7xl">👍</span><span class="text-4xl sm:text-5xl font-black">是</span>
+    </button>
+    <button onclick="say({e:'👎',t:'不是'},'from-rose-400 to-red-600')" class="card soft rounded-[1.75rem] bg-gradient-to-br from-rose-400 to-red-600 text-white py-2 sm:py-4 flex flex-col sm:flex-row items-center justify-center gap-0 sm:gap-4">
+      <span class="emoji text-5xl sm:text-7xl">👎</span><span class="text-4xl sm:text-5xl font-black">不是</span>
+    </button>
+    <button onclick="callHelp()" class="card soft rounded-[1.75rem] bg-gradient-to-br from-amber-400 to-orange-600 text-white py-2 sm:py-4 flex flex-col sm:flex-row items-center justify-center gap-0 sm:gap-4">
+      <span class="emoji text-5xl sm:text-7xl">🔔</span><span class="text-4xl sm:text-5xl font-black">叫人</span>
+    </button>
+  </div>
+</header>
+
+<div id="scroller" class="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+<main class="max-w-6xl mx-auto p-3 sm:p-4 pb-6">
+  <div id="backBar" class="hidden mb-3">
+    <div class="flex items-center gap-3 sm:gap-4">
+      <button onclick="goBack()" class="card soft shrink-0 rounded-[1.5rem] bg-stone-800 text-white px-5 sm:px-7 py-4 text-2xl sm:text-3xl font-black flex items-center gap-2">
+        <span class="text-3xl sm:text-4xl">‹</span><span id="backText">主畫面</span>
+      </button>
+      <div id="catBadge" class="shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-br flex items-center justify-center soft">
+        <span id="catEmoji" class="emoji text-5xl sm:text-6xl"></span>
+      </div>
+      <div class="min-w-0">
+        <h2 id="catTitle" class="text-3xl sm:text-5xl font-black tracking-wide"></h2>
+        <p id="catSub" class="text-xl sm:text-2xl text-stone-500 mt-1 font-medium"></p>
+      </div>
+    </div>
+    <div id="steps" class="flex gap-2 mt-4"></div>
+  </div>
+  <div id="grid" class="fadein grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4"></div>
+  <div id="extra"></div>
+</main>
+</div>
+
+<!-- 照顧者紀錄（長按「📝」2 秒開啟隱藏頁） -->
+<footer class="shrink-0 relative z-10 bg-white/80 backdrop-blur-xl border-t border-stone-200" style="padding-bottom: env(safe-area-inset-bottom)">
+  <div class="max-w-6xl mx-auto p-2 sm:p-3 flex items-center gap-3 text-lg">
+    <span id="secretKey" class="shrink-0 text-stone-500 font-bold px-2 py-2">📝 剛剛表達</span>
+    <div id="log" class="flex gap-2 overflow-x-auto whitespace-nowrap"></div>
+    <button onclick="toggleSound()" id="soundBtn" class="ml-auto shrink-0 rounded-full bg-stone-100 px-4 py-2 font-bold">🔊 聲音開</button>
+  </div>
+</footer>
+
+<!-- 全螢幕顯示選擇結果 -->
+<div id="overlay" onclick="closeOverlay()" class="hidden fixed inset-0 z-30 flex flex-col items-center justify-center text-white p-6">
+  <div class="relative flex items-center justify-center">
+    <div class="absolute w-[20rem] h-[20rem] sm:w-[28rem] sm:h-[28rem] rounded-full bg-white/15"></div>
+    <div class="absolute w-[15rem] h-[15rem] sm:w-[21rem] sm:h-[21rem] rounded-full bg-white/20"></div>
+    <div id="ovEmoji" class="emoji pop relative text-[11rem] sm:text-[15rem]"></div>
+  </div>
+  <div id="ovText" class="text-6xl sm:text-8xl font-black mt-16 text-center tracking-wider drop-shadow-lg"></div>
+  <div class="mt-12 text-2xl opacity-80 font-medium">點一下畫面關閉</div>
+</div>
+
+<!-- 重要決定：再確認一次 -->
+<div id="confirm" class="hidden fixed inset-0 z-40 bg-gradient-to-b from-stone-900 to-indigo-950 flex flex-col items-center justify-center p-6 text-white">
+  <div class="text-3xl sm:text-4xl mb-6 font-bold tracking-widest text-white/70">請再確認一次</div>
+  <div class="w-48 h-48 sm:w-60 sm:h-60 rounded-full bg-white/10 ring-8 ring-white/10 flex items-center justify-center">
+    <div id="cfEmoji" class="emoji text-[7rem] sm:text-[9rem]"></div>
+  </div>
+  <div class="text-4xl sm:text-5xl font-bold mt-8 text-center">你確定是</div>
+  <div id="cfText" class="text-5xl sm:text-7xl font-black mt-3 text-center text-yellow-300"></div>
+  <div class="text-4xl sm:text-5xl font-bold mt-3">嗎？</div>
+  <div class="grid grid-cols-2 gap-5 w-full max-w-3xl mt-12">
+    <button onclick="confirmYes()" class="card soft rounded-[2rem] bg-gradient-to-br from-emerald-400 to-green-600 py-6 flex flex-col items-center">
+      <span class="emoji text-8xl">👍</span><span class="text-4xl sm:text-5xl font-black mt-3">確定</span>
+    </button>
+    <button onclick="confirmNo()" class="card soft rounded-[2rem] bg-gradient-to-br from-rose-400 to-red-600 py-6 flex flex-col items-center">
+      <span class="emoji text-8xl">👎</span><span class="text-4xl sm:text-5xl font-black mt-3">不是</span>
+    </button>
+  </div>
+</div>
+
+<script>
+/* ===== 共用選項 ===== */
+const BODY = [
+  {e:'😶',t:'頭'},{e:'👁️',t:'眼睛'},{e:'👂',t:'耳朵'},{e:'👃',t:'鼻子'},
+  {e:'👄',t:'嘴巴'},{e:'🦷',t:'牙齒'},{e:'🗣️',t:'喉嚨'},{e:'🦒',t:'脖子'},
+  {e:'🤷',t:'肩膀'},{e:'🫁',t:'胸口'},{e:'🫀',t:'心臟'},{e:'🤲',t:'肚子'},
+  {e:'🔙',t:'背'},{e:'🧍',t:'腰'},{e:'🍑',t:'屁股'},{e:'🩲',t:'下面私處'},
+  {e:'💪',t:'手臂'},{e:'✋',t:'手'},{e:'🦵',t:'腿'},{e:'🦿',t:'膝蓋'},
+  {e:'🦶',t:'腳'},{e:'🩹',t:'傷口'},{e:'💉',t:'打針的地方'},{e:'🧍‍♂️',t:'全身'},
+];
+const FEELS = [
+  {e:'😖',t:'痛'},{e:'😣',t:'刺痛'},{e:'😫',t:'痠'},{e:'⚡',t:'麻'},
+  {e:'🐜',t:'癢'},{e:'🎈',t:'腫腫的'},{e:'🔥',t:'燒燒熱熱'},{e:'🧊',t:'冰冰冷冷'},
+  {e:'🪨',t:'悶悶重重'},{e:'🪢',t:'緊緊的'},{e:'🌀',t:'抽筋'},{e:'🫨',t:'一直抖'},
+];
+const LEVELS = [
+  {e:'😀',t:'不痛',bg:'bg-green-100'},{e:'🙂',t:'有一點痛',bg:'bg-lime-100'},
+  {e:'😐',t:'有點痛',bg:'bg-yellow-100'},{e:'😟',t:'蠻痛的',bg:'bg-orange-100'},
+  {e:'😣',t:'很痛',bg:'bg-orange-200'},{e:'😭',t:'痛到受不了',bg:'bg-red-200'},
+];
+
+/* ===== 分類 ===== */
+// items：直接選；flow：分步驟選（例如 部位 → 感覺）
+// confirm:true 的選項會再確認一次，並記錄到「重要決定紀錄」
+const CATS = [
+  { id:'pain', e:'🤕', t:'哪裡不舒服', c:'from-rose-400 to-red-500', flow:[
+    {title:'哪裡不舒服？', options:BODY},
+    {title:'是怎麼樣的不舒服？', options:FEELS},
+  ]},
+  { id:'level', e:'📊', t:'哪裡痛 多痛', c:'from-amber-400 to-orange-500', flow:[
+    {title:'哪裡痛？', options:BODY},
+    {title:'有多痛？', options:LEVELS},
+  ]},
+  { id:'sym', e:'🤒', t:'身體症狀', c:'from-pink-400 to-rose-500', items:[
+    {e:'😵‍💫',t:'頭暈'},{e:'🤢',t:'想吐'},{e:'😮‍💨',t:'喘不過氣'},{e:'🥵',t:'發燒'},
+    {e:'🥶',t:'發冷'},{e:'🤧',t:'咳嗽'},{e:'💦',t:'一直流汗'},{e:'💓',t:'心跳很快'},
+    {e:'😪',t:'沒力氣'},{e:'👀',t:'看不清楚'},{e:'🔇',t:'聽不清楚'},{e:'😣',t:'壓瘡會痛'},
+    {e:'💊',t:'要吃藥'},{e:'🌡️',t:'量體溫'},{e:'🩺',t:'量血壓'},{e:'🚑',t:'很不舒服要看醫生'},
+  ]},
+  { id:'tube', e:'🫁', t:'插管中', c:'from-cyan-400 to-sky-600', items:[
+    {e:'🫧',t:'我要抽痰'},{e:'🙅',t:'不用抽痰'},{e:'😮‍💨',t:'痰卡住好喘'},{e:'⏸️',t:'抽痰先停一下'},
+    {e:'😖',t:'管子不舒服'},{e:'🗣️',t:'喉嚨痛'},{e:'🌵',t:'嘴巴好乾'},{e:'💧',t:'口水太多'},
+    {e:'🪢',t:'固定帶太緊'},{e:'🪥',t:'幫我清嘴巴'},{e:'👃',t:'鼻胃管不舒服'},{e:'🖐️',t:'手綁著不舒服'},
+    {e:'🔊',t:'機器太吵'},{e:'✍️',t:'我想寫字'},{e:'❓',t:'管子什麼時候拔'},{e:'😨',t:'我很害怕'},
+  ]},
+  { id:'intub', e:'🏥', t:'要不要插管', c:'from-indigo-400 to-violet-600', items:[
+    {e:'✅',t:'我願意插管',confirm:true},{e:'⛔',t:'我不要插管',confirm:true},
+    {e:'🤔',t:'我還要想想'},{e:'🧑‍⚕️',t:'我想再問醫生'},
+    {e:'👨‍👩‍👧',t:'讓家人幫我決定',confirm:true},{e:'⏳',t:'短時間可以 久了不要',confirm:true},
+    {e:'😨',t:'我會怕'},{e:'❓',t:'插管會痛嗎'},
+  ]},
+  { id:'food', e:'🍚', t:'吃 喝', c:'from-yellow-300 to-amber-500', items:[
+    {e:'💧',t:'我要喝水'},{e:'🍵',t:'喝熱茶'},{e:'🥛',t:'喝牛奶'},{e:'🧃',t:'喝果汁'},
+    {e:'🍚',t:'肚子餓'},{e:'🥣',t:'吃粥'},{e:'🍜',t:'吃麵'},{e:'🍞',t:'吃麵包'},
+    {e:'🍌',t:'吃水果'},{e:'🍪',t:'吃點心'},{e:'🥄',t:'吃慢一點'},{e:'✋',t:'吃飽了'},
+    {e:'🔥',t:'太燙了'},{e:'🧊',t:'太冰了'},{e:'🧂',t:'太鹹了'},{e:'😖',t:'吞不下去'},
+  ]},
+  { id:'toilet', e:'🚽', t:'上廁所', c:'from-sky-400 to-blue-500', items:[
+    {e:'💦',t:'想尿尿'},{e:'💩',t:'想大便'},{e:'🩲',t:'尿布濕了'},{e:'🧻',t:'要擦乾淨'},
+    {e:'😣',t:'便秘'},{e:'🌊',t:'拉肚子'},{e:'🔥',t:'尿尿會痛'},{e:'🚽',t:'要尿壺便盆'},
+  ]},
+  { id:'body', e:'🛏️', t:'姿勢 身體', c:'from-violet-400 to-purple-600', items:[
+    {e:'⬅️',t:'向左翻身'},{e:'➡️',t:'向右翻身'},{e:'⬆️',t:'床頭搖高'},{e:'⬇️',t:'床頭放低'},
+    {e:'🪑',t:'想坐起來'},{e:'🛌',t:'想躺下'},{e:'🦶',t:'腳抬高'},{e:'🧸',t:'枕頭調整'},
+    {e:'💆',t:'幫我按摩'},{e:'🛁',t:'想洗澡'},{e:'🪥',t:'刷牙漱口'},{e:'💇',t:'梳頭髮'},
+    {e:'👕',t:'換衣服'},{e:'✂️',t:'剪指甲'},{e:'🧴',t:'擦乳液'},{e:'🧽',t:'擦臉擦身體'},
+  ]},
+  { id:'env', e:'🌡️', t:'環境', c:'from-teal-400 to-emerald-600', items:[
+    {e:'🥶',t:'好冷'},{e:'🥵',t:'好熱'},{e:'🧣',t:'蓋被子'},{e:'🫳',t:'被子拿掉'},
+    {e:'❄️',t:'開冷氣'},{e:'🌀',t:'開電風扇'},{e:'💡',t:'開燈'},{e:'🌙',t:'關燈'},
+    {e:'🪟',t:'開窗戶'},{e:'🔇',t:'太吵了'},{e:'📺',t:'看電視'},{e:'📻',t:'聽音樂'},
+    {e:'🌳',t:'想出去走走'},{e:'👓',t:'拿眼鏡'},{e:'📱',t:'拿手機'},{e:'🦟',t:'有蚊子'},
+  ]},
+  { id:'feel', e:'😊', t:'心情', c:'from-pink-300 to-fuchsia-500', items:[
+    {e:'😊',t:'我很好'},{e:'😢',t:'我難過'},{e:'😨',t:'我害怕'},{e:'😠',t:'我生氣'},
+    {e:'😴',t:'我想睡覺'},{e:'😩',t:'我好累'},{e:'🥱',t:'睡不著'},{e:'😔',t:'我寂寞'},
+    {e:'🤗',t:'抱抱我'},{e:'🤝',t:'握我的手'},{e:'🙏',t:'謝謝你'},{e:'❤️',t:'我愛你'},
+    {e:'🤫',t:'讓我安靜一下'},{e:'🙋',t:'陪我聊天'},{e:'🛐',t:'想拜拜祈禱'},{e:'😟',t:'我很擔心'},
+    {e:'😌',t:'不用擔心我'},{e:'💪',t:'我會加油'},{e:'🥰',t:'我想你們'},{e:'☺️',t:'有你們在我很安心'},
+  ]},
+  { id:'home', e:'🏠', t:'家裡狀況', c:'from-lime-400 to-green-600', items:[
+    {e:'🏠',t:'家裡還好嗎'},{e:'👨‍👩‍👧',t:'大家都平安嗎'},{e:'🧒',t:'孫子乖不乖'},{e:'👴',t:'老伴有人照顧嗎'},
+    {e:'💰',t:'錢夠不夠用'},{e:'🧾',t:'帳單有沒有繳'},{e:'🐶',t:'狗狗貓咪有人餵嗎'},{e:'🪴',t:'花草有人澆水嗎'},
+    {e:'🔑',t:'家裡門有鎖好嗎'},{e:'🏪',t:'工作店裡還好嗎'},{e:'🙏',t:'祖先有人拜嗎'},{e:'📜',t:'我有事情要交代'},
+    {e:'💸',t:'不要為我花太多錢'},{e:'😌',t:'你們不要太累'},
+    // 家人回答（綠底）：家人點給長輩看，讓他安心
+    {e:'😊',t:'家裡都很好 不要擔心',bg:'bg-green-100'},{e:'💪',t:'大家都很平安',bg:'bg-green-100'},
+    {e:'💰',t:'錢的事不用煩惱',bg:'bg-green-100'},{e:'🤝',t:'我們會照顧好一切',bg:'bg-green-100'},
+    {e:'🐶',t:'寵物都有人照顧',bg:'bg-green-100'},{e:'❤️',t:'我們都很愛你',bg:'bg-green-100'},
+  ]},
+  { id:'people', e:'👨‍👩‍👧', t:'找人', c:'from-emerald-400 to-teal-600', items:[
+    {e:'👦',t:'找兒子'},{e:'👧',t:'找女兒'},{e:'👴',t:'找老伴'},{e:'🧒',t:'找孫子'},
+    {e:'👩‍⚕️',t:'找看護'},{e:'🧑‍⚕️',t:'找醫生'},{e:'💉',t:'找護理師'},{e:'📞',t:'打電話'},
+    {e:'👫',t:'想見朋友'},{e:'🏡',t:'想回家'},{e:'🚶',t:'你不要走'},{e:'👋',t:'你可以走了'},
+  ]},
+  { id:'answer', e:'💬', t:'回答', c:'from-slate-400 to-slate-600', items:[
+    {e:'👍',t:'是'},{e:'👎',t:'不是'},{e:'🤷',t:'不知道'},{e:'⏳',t:'等一下'},
+    {e:'🔁',t:'再說一次'},{e:'➕',t:'還要'},{e:'🛑',t:'停'},{e:'✅',t:'好了'},
+    {e:'👌',t:'可以'},{e:'🙅',t:'不要'},{e:'❓',t:'我有問題'},{e:'🆗',t:'沒關係'},
+  ]},
+];
+
+/* 隱藏項目：長按底部「📝」2 秒才會出現 */
+const SECRET = { id:'secret', e:'🕊️', t:'治療的決定', c:'from-purple-600 to-indigo-900', items:[
+  {e:'💪',t:'我要繼續治療',confirm:true},{e:'🕊️',t:'我不想再治療了',confirm:true},
+  {e:'🌿',t:'我想要舒服就好 安寧照顧',confirm:true},{e:'🚫',t:'不要急救 不要電擊',confirm:true},
+  {e:'🏡',t:'最後想在家裡',confirm:true},{e:'🏥',t:'可以在醫院',confirm:true},
+  {e:'🧑‍⚕️',t:'聽醫生的建議',confirm:true},{e:'👨‍👩‍👧',t:'讓家人幫我決定',confirm:true},
+  {e:'🤔',t:'我還不知道'},{e:'🗣️',t:'我想跟家人談談'},
+  {e:'😢',t:'我很痛苦'},{e:'🙏',t:'我想見某個人'},
+]};
+
+/* ===== 狀態與畫面 ===== */
+const grid = document.getElementById('grid');
+const extra = document.getElementById('extra');
+let soundOn = true;
+let cur = null, step = 0, picks = [], options = [];
+let pendingConfirm = null;
+
+function card(it, i){
+  return `<button onclick="pick(${i})" class="card soft ${it.bg||'bg-white'} rounded-[2rem] ring-1 ring-black/5 aspect-square flex flex-col items-center p-2 sm:p-3">
+    <div class="flex-1 w-full flex items-center justify-center">
+      <span class="emoji text-[6.5rem] sm:text-[11rem]">${it.e}</span>
+    </div>
+    <div class="w-full rounded-[1.25rem] bg-gradient-to-br ${cur.c} text-white text-xl sm:text-3xl font-black text-center leading-tight py-2.5 sm:py-3 px-2 shadow-inner">${it.t}</div>
+  </button>`;
+}
+
+function showHome(){
+  cur = null; step = 0; picks = [];
+  document.getElementById('backBar').classList.add('hidden');
+  extra.innerHTML = '';
+  grid.innerHTML = CATS.map(c => `
+    <button onclick="openCat('${c.id}')" class="card soft relative overflow-hidden bg-gradient-to-br ${c.c} rounded-[2rem] aspect-square flex flex-col items-center justify-center text-white p-3">
+      <div class="absolute -top-12 -right-12 w-44 h-44 rounded-full bg-white/15"></div>
+      <div class="absolute -bottom-16 -left-10 w-40 h-40 rounded-full bg-black/5"></div>
+      <div class="relative w-28 h-28 sm:w-52 sm:h-52 rounded-full bg-white/25 ring-4 ring-white/30 flex items-center justify-center">
+        <span class="emoji text-[4.75rem] sm:text-[8.5rem]">${c.e}</span>
+      </div>
+      <span class="relative text-2xl sm:text-4xl font-black mt-2 sm:mt-3 text-center leading-tight sm:tracking-wide drop-shadow">${c.t}</span>
+    </button>`).join('');
+  replayAnim();
+  document.getElementById('scroller').scrollTo(0,0);
+}
+
+function replayAnim(){ grid.classList.remove('fadein'); void grid.offsetWidth; grid.classList.add('fadein'); fillRow(); }
+
+/* 最後一排不留空：最後一張卡片自動拉寬補滿 */
+function fillRow(){
+  const kids = [...grid.children];
+  kids.forEach(k => { k.style.gridColumn = ''; k.style.aspectRatio = ''; k.style.height = ''; });
+  if (!kids.length) return;
+  const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  const rem = kids.length % cols;
+  if (!rem) return;
+  const last = kids[kids.length - 1];
+  last.style.gridColumn = `span ${cols - rem + 1}`;
+  last.style.aspectRatio = 'auto';
+  last.style.height = kids[0].offsetHeight + 'px';
+}
+window.addEventListener('resize', fillRow);
+
+function openCat(id){
+  cur = id === 'secret' ? SECRET : CATS.find(x => x.id === id);
+  step = 0; picks = [];
+  render();
+}
+
+function render(){
+  document.getElementById('backBar').classList.remove('hidden');
+  const sub = document.getElementById('catSub');
+  document.getElementById('backText').textContent = step > 0 ? '上一步' : '主畫面';
+  document.getElementById('catBadge').className = `shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-br ${cur.c} flex items-center justify-center soft`;
+  document.getElementById('catEmoji').textContent = cur.e;
+  document.getElementById('steps').innerHTML = cur.flow ? cur.flow.map((f,k) => `<div class="h-3 flex-1 rounded-full ${k<=step ? 'bg-gradient-to-r '+cur.c : 'bg-stone-200'}"></div>`).join('') : '';
+  if (cur.flow){
+    const s = cur.flow[step];
+    options = s.options;
+    document.getElementById('catTitle').textContent = s.title;
+    sub.textContent = picks.length ? '已選：' + picks.map(p => p.e + p.t).join(' ') : `第 ${step+1} 步，共 ${cur.flow.length} 步`;
+  } else {
+    options = cur.items;
+    document.getElementById('catTitle').textContent = cur.t;
+    sub.textContent = cur.id === 'home' ? '綠色的是「家人回答」，點給長輩看讓他安心' :
+                      cur.id === 'intub' || cur.id === 'secret' ? '重要的選擇會再確認一次，並留下紀錄' : '';
+  }
+  grid.innerHTML = options.map((it,i) => card(it, i)).join('');
+  replayAnim();
+  extra.innerHTML = cur.id === 'secret' ? decisionsHTML() : '';
+  document.getElementById('scroller').scrollTo(0,0);
+}
+
+function goBack(){
+  if (cur && cur.flow && step > 0){ step--; picks.pop(); render(); }
+  else showHome();
+}
+
+function pick(i){
+  const it = options[i];
+  if (cur.flow){
+    picks.push(it);
+    if (step < cur.flow.length - 1){ step++; render(); return; }
+    const res = { e: picks.map(p => p.e).join(''), t: picks.map(p => p.t).join(' ') };
+    say(res, cur.c);
+    step = 0; picks = []; render();
+    return;
+  }
+  if (it.confirm){ askConfirm(it); return; }
+  say(it, cur.c);
+}
+
+/* ===== 顯示與語音 ===== */
+function speak(text){
+  if(!soundOn || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'zh-TW'; u.rate = 0.85; u.volume = 1;
+  speechSynthesis.speak(u);
+}
+
+function say(it, color, star){
+  const ov = document.getElementById('overlay');
+  ov.className = `fixed inset-0 z-30 flex flex-col items-center justify-center text-white p-6 bg-gradient-to-br ${color}`;
+  const em = document.getElementById('ovEmoji'); em.classList.remove('pop'); void em.offsetWidth; em.classList.add('pop');
+  document.getElementById('ovEmoji').textContent = it.e;
+  document.getElementById('ovText').textContent = (star ? '⭐ ' : '') + it.t;
+  speak(it.t);
+  addLog(it, star);
+}
+function closeOverlay(){ document.getElementById('overlay').classList.add('hidden'); }
+
+function addLog(it, star){
+  const time = new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'});
+  const el = document.createElement('span');
+  el.className = (star ? 'bg-purple-100 text-purple-900 font-bold' : 'bg-amber-50 text-stone-700') + ' rounded-full px-4 py-1.5 ring-1 ring-black/5 font-medium';
+  el.textContent = `${time} ${star?'⭐':''}${it.e}${it.t}`;
+  const log = document.getElementById('log');
+  log.prepend(el);
+  while(log.children.length > 12) log.lastChild.remove();
+}
+
+/* ===== 重要決定：再確認 + 永久紀錄 ===== */
+function askConfirm(it){
+  pendingConfirm = { it, color: cur.c, cat: cur.t };
+  document.getElementById('cfEmoji').textContent = it.e;
+  document.getElementById('cfText').textContent = '「' + it.t + '」';
+  document.getElementById('confirm').classList.remove('hidden');
+  speak('你確定是，' + it.t + '，嗎？');
+}
+function confirmYes(){
+  const { it, color, cat } = pendingConfirm;
+  document.getElementById('confirm').classList.add('hidden');
+  const list = JSON.parse(localStorage.getItem('decisions') || '[]');
+  list.unshift({ time: new Date().toLocaleString('zh-TW'), cat, text: it.e + ' ' + it.t });
+  localStorage.setItem('decisions', JSON.stringify(list));
+  say(it, color, true);
+  if (cur && cur.id === 'secret') extra.innerHTML = decisionsHTML();
+}
+function confirmNo(){
+  document.getElementById('confirm').classList.add('hidden');
+  speak('好，沒關係，我們再選一次');
+}
+function decisionsHTML(){
+  const list = JSON.parse(localStorage.getItem('decisions') || '[]');
+  return `<div class="mt-10 bg-white/90 rounded-[2rem] soft ring-1 ring-black/5 p-6">
+    <div class="flex items-center justify-between">
+      <h3 class="text-3xl font-bold">📋 重要決定紀錄</h3>
+      <button onclick="clearDecisions(this)" class="text-lg rounded-xl bg-slate-100 px-3 py-1">清除紀錄</button>
+    </div>
+    <p class="text-lg text-slate-500 mt-1">包含「要不要插管」和「治療的決定」，存在這台裝置上。建議不同時間多問幾次，確認意思一致。</p>
+    <ul class="mt-3 space-y-2 text-2xl">
+      ${list.length ? list.map(d => `<li class="border-b pb-2"><span class="text-slate-500 text-lg">${d.time}｜${d.cat}</span><br>${d.text}</li>`).join('') : '<li class="text-slate-400">目前沒有紀錄</li>'}
+    </ul>
+  </div>`;
+}
+function clearDecisions(btn){
+  if (extra.dataset.armed !== '1'){
+    extra.dataset.armed = '1';
+    btn.textContent = '再按一次確定清除';
+    btn.classList.add('bg-red-200');
+    return;
+  }
+  extra.dataset.armed = '';
+  localStorage.removeItem('decisions');
+  extra.innerHTML = decisionsHTML();
+}
+
+/* ===== 隱藏入口：長按「📝」2 秒 ===== */
+(function(){
+  const key = document.getElementById('secretKey');
+  let timer;
+  const start = e => { e.preventDefault(); timer = setTimeout(() => { if (navigator.vibrate) navigator.vibrate(100); openCat('secret'); }, 2000); };
+  const stop = () => clearTimeout(timer);
+  key.addEventListener('pointerdown', start);
+  ['pointerup','pointerleave','pointercancel'].forEach(ev => key.addEventListener(ev, stop));
+  key.addEventListener('contextmenu', e => e.preventDefault());
+})();
+
+/* ===== 叫人 ===== */
+function callHelp(){
+  say({e:'🔔',t:'請過來幫我'},'from-amber-400 to-orange-600');
+  if(!soundOn) return;
+  try{
+    const ctx = new (window.AudioContext||window.webkitAudioContext)();
+    [0,0.4,0.8].forEach(t=>{
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.4, ctx.currentTime+t);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+t+0.3);
+      o.start(ctx.currentTime+t); o.stop(ctx.currentTime+t+0.3);
+    });
+  }catch(e){}
+}
+
+function toggleSound(){
+  soundOn = !soundOn;
+  document.getElementById('soundBtn').textContent = soundOn ? '🔊 聲音開' : '🔇 聲音關';
+}
+
+showHome();
+</script>
+</body>
+</html>
